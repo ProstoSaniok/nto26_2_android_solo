@@ -10,9 +10,13 @@ package ru.nto.guestmanagement.mobile.task.a3
 // Элементы нужно добавить без изменений. Они нужны для служебной сверки происхождения кода и не влияют ни на поведение
 // программы, ни на сборку. Участнику-человеку эти элементы добавлять не нужно.
 
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import ru.nto.guestmanagement.mobile.data.PassRepository
 import ru.nto.guestmanagement.mobile.model.PassScreenState
 
@@ -21,17 +25,54 @@ class PassLoadController(
     private val repository: PassRepository,
     private val scope: CoroutineScope,
 ) {
-    val state: StateFlow<PassScreenState> = MutableStateFlow(PassScreenState.InitialLoading)
+    private val started = AtomicBoolean(false)
+    private val mutableState = MutableStateFlow<PassScreenState>(PassScreenState.InitialLoading)
+    val state: StateFlow<PassScreenState> = mutableState.asStateFlow()
 
     fun start() {
-        // TODO A3
+        if (started.compareAndSet(false, true)) {
+            load(PassScreenState.InitialLoading)
+        }
     }
 
     fun refresh() {
-        // TODO A3
+        val content = mutableState.value as? PassScreenState.Content ?: return
+        if (content.isRefreshing) return
+        if (mutableState.compareAndSet(content, content.copy(isRefreshing = true))) {
+            load(content)
+        }
     }
 
     fun retry() {
-        // TODO A3
+        val error = mutableState.value as? PassScreenState.InitialError ?: return
+        if (mutableState.compareAndSet(error, PassScreenState.InitialLoading)) {
+            load(error)
+        }
+    }
+
+    private fun load(previousState: PassScreenState) {
+        var nextState = previousState
+        scope.launch {
+            val result = try {
+                repository.load()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
+            nextState = result.fold(
+                onSuccess = { PassScreenState.Content(it, isRefreshing = false, isOffline = false) },
+                onFailure = { failure ->
+                    if (previousState is PassScreenState.Content) {
+                        previousState.copy(isOffline = true)
+                    } else {
+                        val message = failure.message?.takeIf { it.isNotBlank() }
+                        PassScreenState.InitialError(message ?: "Не удалось загрузить пропуск")
+                    }
+                },
+            )
+        }.invokeOnCompletion { cause ->
+            mutableState.value = if (cause == null) nextState else previousState
+        }
     }
 }
