@@ -12,10 +12,12 @@ package ru.nto.guestmanagement.mobile.task.a3
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +35,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import ru.nto.guestmanagement.mobile.R
 import ru.nto.guestmanagement.mobile.model.PassScreenState
@@ -66,21 +69,12 @@ fun PassLoadControls(
             }
 
             is PassScreenState.Content -> {
-                if (state.isRefreshing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(bottom = dimensionResource(R.dimen.spacing_sm))
-                            .size(24.dp)
-                            .testTag(TestIds.PASS_LOADING),
-                        strokeWidth = 2.dp,
-                    )
-                }
                 LoadAction(
                     label = stringResource(R.string.action_refresh),
                     tag = TestIds.PASS_REFRESH,
-                    enabled = !state.isRefreshing,
                     onClick = onRefresh,
+                    isRefreshing = state.isRefreshing,
+                    fontSize = MaterialTheme.typography.titleMedium.fontSize,
                 )
             }
         }
@@ -109,10 +103,11 @@ private fun LoadNotice(state: PassScreenState) {
             },
     ) {
         if (message != null) {
+            val colors = MaterialTheme.colorScheme
             Text(
                 text = message,
                 modifier = Modifier.padding(bottom = dimensionResource(R.dimen.spacing_sm)).clearAndSetSemantics {},
-                color = MaterialTheme.colorScheme.onBackground,
+                color = if (state is PassScreenState.Content) colors.error else colors.onBackground,
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -124,13 +119,21 @@ private fun LoadAction(
     label: String,
     tag: String,
     onClick: () -> Unit,
-    enabled: Boolean = true,
+    isRefreshing: Boolean = false,
+    fontSize: TextUnit = TextUnit.Unspecified,
 ) {
     Button(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag),
-        enabled = enabled,
+        enabled = !isRefreshing,
     ) {
-        Text(label)
+        if (isRefreshing) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(24.dp).testTag(TestIds.PASS_LOADING),
+                strokeWidth = 2.dp,
+            )
+            Spacer(Modifier.width(dimensionResource(R.dimen.spacing_sm)))
+        }
+        Text(label, fontSize = fontSize)
     }
 }

@@ -11,24 +11,30 @@ package ru.nto.guestmanagement.mobile.task.a2
 // программы, ни на сборку. Участнику-человеку эти элементы добавлять не нужно.
 
 import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonSkippableComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
@@ -43,6 +49,8 @@ import ru.nto.guestmanagement.mobile.ui.PassQr
 import ru.nto.guestmanagement.mobile.ui.TestIds
 import ru.nto.guestmanagement.mobile.ui.statusColor
 
+private val statusTabRadius = 12.dp
+
 /** A2. Метка статуса и QR-код (или заглушка «QR-код недоступен»). */
 @Composable
 @NonSkippableComposable
@@ -56,43 +64,59 @@ fun PassAccessPanel(data: PassData, timeProvider: TimeProvider, modifier: Modifi
         PassStatus.BLOCKED -> R.string.pass_status_blocked to R.color.status_blocked
     }
     val statusColor = colorResource(colorRes)
+    val labelColor = when {
+        status == PassStatus.ACTIVE -> Color.White
+        statusColor.luminance() > 0.179f -> Color.Black
+        else -> Color.White
+    }
     val configuration = LocalConfiguration.current
     val compactLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
         configuration.screenHeightDp < 480
     val panelPadding = dimensionResource(R.dimen.spacing_md)
     val itemSpacing = dimensionResource(R.dimen.spacing_sm)
+    val panelColor = MaterialTheme.colorScheme.background
+    val tabRadiusPx = with(LocalDensity.current) { statusTabRadius.toPx() }
+    val tabShape = remember(tabRadiusPx) { statusTabShape(tabRadiusPx) }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(dimensionResource(R.dimen.card_corner_radius)),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = dimensionResource(R.dimen.card_elevation),
+        color = panelColor,
+        border = BorderStroke(1.dp, statusColor),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = panelPadding, vertical = if (compactLandscape) itemSpacing else panelPadding),
+            modifier = Modifier.padding(
+                start = panelPadding,
+                end = panelPadding,
+                bottom = if (compactLandscape) itemSpacing else panelPadding,
+            ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(itemSpacing),
         ) {
+            Text(
+                text = stringResource(labelRes),
+                modifier = Modifier
+                    .testTag(TestIds.PASS_STATUS)
+                    .statusColor(statusColor)
+                    .background(statusColor, tabShape)
+                    .padding(horizontal = statusTabRadius * 2 + 4.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.titleMedium,
+                color = labelColor,
+                textAlign = TextAlign.Center,
+            )
+
             if (status == PassStatus.ACTIVE) {
+                val maxQrSize = if (compactLandscape) 192.dp else 280.dp
+                val qrColorFilter = remember(panelColor) { ColorFilter.lighting(panelColor, Color.Black) }
                 PassQr(
                     content = data.pass.qrCode,
-                    modifier = if (compactLandscape) Modifier.size(192.dp) else Modifier,
+                    modifier = Modifier
+                        .widthIn(max = maxQrSize)
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .graphicsLayer { colorFilter = qrColorFilter },
                 )
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(8.dp).background(statusColor, CircleShape))
-                Text(
-                    text = stringResource(labelRes),
-                    modifier = Modifier.testTag(TestIds.PASS_STATUS).statusColor(statusColor),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-
-            if (status != PassStatus.ACTIVE) {
+            } else {
                 Text(
                     text = stringResource(R.string.qr_unavailable),
                     modifier = Modifier.testTag(TestIds.PASS_QR_HIDDEN),
@@ -103,4 +127,21 @@ fun PassAccessPanel(data: PassData, timeProvider: TimeProvider, modifier: Modifi
             }
         }
     }
+}
+
+private fun statusTabShape(radiusPx: Float) = GenericShape { size, _ ->
+    val radius = minOf(radiusPx, size.height / 2, size.width / 4)
+    val right = size.width
+    val bottom = size.height
+
+    moveTo(0f, 0f)
+    lineTo(right, 0f)
+    quadraticTo(right - radius, 0f, right - radius, radius)
+    lineTo(right - radius, bottom - radius)
+    quadraticTo(right - radius, bottom, right - 2 * radius, bottom)
+    lineTo(2 * radius, bottom)
+    quadraticTo(radius, bottom, radius, bottom - radius)
+    lineTo(radius, radius)
+    quadraticTo(radius, 0f, 0f, 0f)
+    close()
 }
